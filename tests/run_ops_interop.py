@@ -6,7 +6,8 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-from test_outbox_ops import DDL
+
+DDL = (Path(__file__).resolve().parent / 'fixtures' / 'legacy_outbox.sql').read_text(encoding='utf-8')
 
 binary = Path(sys.argv[1]).resolve()
 tool = Path(__file__).resolve().parents[1] / 'scripts/outbox_ops.py'

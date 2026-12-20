@@ -8,9 +8,7 @@ import tempfile
 import unittest
 
 TOOL = Path(__file__).resolve().parents[1] / 'scripts/outbox_ops.py'
-DDL = '''CREATE TABLE outbox(event_id TEXT PRIMARY KEY,topic TEXT NOT NULL,msg_key TEXT,
-payload BLOB NOT NULL,state TEXT NOT NULL,attempts INTEGER NOT NULL,next_attempt_at_ms INTEGER NOT NULL,
-last_error TEXT,created_at_ms INTEGER NOT NULL,updated_at_ms INTEGER NOT NULL,call_uuid TEXT)'''
+DDL = (Path(__file__).resolve().parent / 'fixtures' / 'legacy_outbox.sql').read_text(encoding='utf-8')
 
 
 class Operations(unittest.TestCase):

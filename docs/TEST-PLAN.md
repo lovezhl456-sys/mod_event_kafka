@@ -4,6 +4,7 @@
 
 | 级别 | 命令/对象 | 覆盖与限制 |
 |---|---|---|
+| SQLite 与离线工具 | [独立构建](../README.md#独立检查-sqlite-队列) | 仅 `ops_interop` 和 `drill_tools`。验证旧库迁移前后读写与离线工具，不覆盖 Kafka 生产者 |
 | 单元 | `ctest --test-dir build --output-on-failure` | 队列深拷贝/并发、outbox 容量与状态、TTL、停止、验收工具反例；不代表 FS 或云环境通过 |
 | 候选 core 集成 | `lab/run_recovery_drill.py` | 真实 Kafka、发送进程不重启、独立消费、最终 outbox |
 | 记录协议探针 | `lab/run_record_matrix.py` | 记录校验返回码和策略/key/压缩对照；没有 FS/outbox |
@@ -11,7 +12,9 @@
 
 CMake 的 `ENABLE_SANITIZERS=ON` 同时编译 core 和测试为 ASan/UBSan。原先只给测试可执行文件加标志不足以覆盖 core。ASan/UBSan 也不能代替 TSan 竞态检查。
 
-Linux Docker 构建（无需 FS 头文件）：
+共享的 [旧库 SQL](../tests/fixtures/legacy_outbox.sql) 是测试输入。修改测试目录时应同步核对 `.dockerignore` 及构建上下文。两种构建共用持久化对象文件，完整构建还会编译投递与顺序检查。
+
+Linux Docker 构建无需 FS 头文件。
 
 ```bash
 docker build -f lab/Dockerfile.tests -t event-kafka-tests .

@@ -35,6 +35,18 @@ FreeSWITCH Kafka 插件
 
 开发容器中的 Debian 9 配置是历史环境，不作为当前依赖锁定。无 FS 头文件时可先构建 core 测试；依赖与 Docker 替代构建见 [测试计划](docs/TEST-PLAN.md)。
 
+## 独立检查 SQLite 队列
+
+本机仅有 C++17、CMake、SQLite 开发库和 Python 3 时，可以单独验证队列存储及离线运维工具。下面的构建目录与默认构建分开，避免 CMake 缓存让后续构建少编译 Kafka 目标。
+
+```sh
+cmake -S . -B build-outbox -DBUILD_KAFKA_PIPELINE=OFF
+cmake --build build-outbox --parallel 2
+(cd build-outbox && ctest --output-on-failure)
+```
+
+`ops_interop` 检查旧库迁移后 C++ 实际读写，`drill_tools` 运行离线 Python 检查。两者使用 [同一旧库定义](tests/fixtures/legacy_outbox.sql)，不互相导入测试用例。默认开启 `BUILD_KAFKA_PIPELINE`，完整构建仍需 librdkafka 2.0.2 或更高版本，并保留原 `event_kafka_core` 静态库、顺序检查和演练入口。独立检查不覆盖消息投递或真实集群。
+
 ## 手动构建
 
 ### 安装依赖

@@ -10,6 +10,8 @@
 !tests/
 !tests/*.cpp
 !tests/*.py
+!tests/fixtures/
+!tests/fixtures/legacy_outbox.sql
 !scripts/
 !scripts/*.py
 !ci/
