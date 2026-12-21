@@ -47,6 +47,10 @@ cmake --build build-outbox --parallel 2
 
 `ops_interop` 检查旧库迁移后 C++ 实际读写，`drill_tools` 运行离线 Python 检查。两者使用 [同一旧库定义](tests/fixtures/legacy_outbox.sql)，不互相导入测试用例。默认开启 `BUILD_KAFKA_PIPELINE`，完整构建仍需 librdkafka 2.0.2 或更高版本，并保留原 `event_kafka_core` 静态库、顺序检查和演练入口。独立检查不覆盖消息投递或真实集群。
 
+在包含 Git 历史的检出目录中运行 `bash ci/check-storage-upgrade.sh`，以当前版本与 [9a3b8c2](https://github.com/lovezhl456-sys/mod_event_kafka/tree/9a3b8c214c11bec0856210fef4375c42722fed32) 分别编译同一个独立调用方。两种先后顺序都在临时库写入同一通话的三条事件，换版本检查队首过期、重启后阻塞、恢复和顺序确认，再换回检查无残留。该流程验证本地 SQLite 格式和投递顺序，无需 Kafka 或真实通话。
+
+[GitHub Actions](.github/workflows/main.yml) 同时保留完整流水线和 FreeSWITCH SDK 编译。两组 C++ 存储测试为每个进程创建独立临时目录，并行运行不共用测试数据库。
+
 ## 手动构建
 
 ### 安装依赖

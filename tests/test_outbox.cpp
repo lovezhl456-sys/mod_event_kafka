@@ -1,17 +1,15 @@
 #include "bounded_queue.hpp"
+#include "fixtures/test_directory.hpp"
 #include "kafka_outbox.hpp"
 #include "kafka_pipeline.hpp"
 
 #include <atomic>
 #include <chrono>
-#include <filesystem>
 #include <functional>
 #include <iostream>
 #include <string>
 #include <thread>
 #include <vector>
-
-namespace fs = std::filesystem;
 
 static int failures = 0;
 #define CHECK(cond)                                                                              \
@@ -22,10 +20,9 @@ static int failures = 0;
     }                                                                                            \
   } while (0)
 
-static void rm_db(const std::string& db) {
-  fs::remove(db);
-  fs::remove(db + "-wal");
-  fs::remove(db + "-shm");
+static std::string database(const char* name) {
+  static const TestDirectory directory;
+  return (directory.path() / name).string();
 }
 
 // U-OWN-01：队列持有 payload/key 的独立深拷贝
@@ -51,8 +48,7 @@ static void test_own_queue_deepcopy() {
 
 // U-OWN-02：outbox 保存独立的 payload；插入之后改调用方缓冲区是安全的
 static void test_own_outbox_deepcopy() {
-  const std::string db = "/tmp/event_kafka_own_outbox.db";
-  rm_db(db);
+  const std::string db = database("event_kafka_own_outbox.db");
   event_kafka::Outbox box(db, 100, 1024 * 1024);
   std::string err;
   CHECK(box.open(err));
@@ -79,8 +75,7 @@ static void test_own_outbox_deepcopy() {
 
 // U-DSK-03：字节容量拒绝过大的插入
 static void test_byte_cap() {
-  const std::string db = "/tmp/event_kafka_byte_cap.db";
-  rm_db(db);
+  const std::string db = database("event_kafka_byte_cap.db");
   event_kafka::Outbox box(db, /*max_rows=*/100, /*max_bytes=*/64);
   std::string err;
   CHECK(box.open(err));
@@ -145,8 +140,7 @@ static void test_safe_unload() {
 
   // Outbox 重复 close
   {
-    const std::string db = "/tmp/event_kafka_unload_outbox.db";
-    rm_db(db);
+    const std::string db = database("event_kafka_unload_outbox.db");
     event_kafka::Outbox box(db, 10, 1024);
     std::string err;
     CHECK(box.open(err));
@@ -162,8 +156,7 @@ static void test_safe_unload() {
 
   // 流水线：运行中入队，stop 干净 join，outbox 保留未 ACK 行，停止后入队失败
   {
-    const std::string db = "/tmp/event_kafka_unload_pipe.db";
-    rm_db(db);
+    const std::string db = database("event_kafka_unload_pipe.db");
     event_kafka::PipelineConfig cfg;
     cfg.brokers = "127.0.0.1:1";  // 不可达；生产者仍会构造
     cfg.topic = "fs_events";
@@ -211,8 +204,7 @@ static void test_safe_unload() {
 }
 
 static void test_baseline_smoke() {
-  const std::string db = "/tmp/event_kafka_outbox_test.db";
-  rm_db(db);
+  const std::string db = database("event_kafka_outbox_test.db");
 
   {
     event_kafka::BoundedQueue q(2);
@@ -314,8 +306,7 @@ static event_kafka::OutboxRecord make_row(const std::string& id, const std::stri
 static void test_outbox_ttl() {
   const int64_t ttl = 120000;
   const int64_t now = 1700000000000LL;
-  const std::string db = "/tmp/event_kafka_ttl.db";
-  rm_db(db);
+  const std::string db = database("event_kafka_ttl.db");
   event_kafka::Outbox box(db, 100, 1024 * 1024);
   std::string err;
   CHECK(box.open(err));
@@ -373,8 +364,7 @@ static void test_outbox_ttl() {
   box.close();
 
   // TTL 为 0：极旧的行保持 pending，并且仍然可投递（due，produce 路径不变）。
-  const std::string db0 = "/tmp/event_kafka_ttl0.db";
-  rm_db(db0);
+  const std::string db0 = database("event_kafka_ttl0.db");
   event_kafka::Outbox box0(db0, 100, 1024 * 1024);
   CHECK(box0.open(err));
   auto ancient = make_row("ttl0-old", "{\"Event-Name\":\"CHANNEL_HANGUP\"}", 1);
@@ -391,8 +381,7 @@ static void test_outbox_ttl() {
 
 // 已过期的死信把容量让给新事件。永久性 dead 与仍存活的行不会让出。
 static void test_expired_does_not_block_new_work() {
-  const std::string db = "/tmp/event_kafka_ttl_cap.db";
-  rm_db(db);
+  const std::string db = database("event_kafka_ttl_cap.db");
   event_kafka::Outbox box(db, /*max_rows=*/2, /*max_bytes=*/1024 * 1024);
   std::string err;
   CHECK(box.open(err));
@@ -427,8 +416,7 @@ static void test_expired_does_not_block_new_work() {
   CHECK(box.get("perm-dead", got));
   box.close();
 
-  const std::string db_bytes = "/tmp/event_kafka_ttl_cap_bytes.db";
-  rm_db(db_bytes);
+  const std::string db_bytes = database("event_kafka_ttl_cap_bytes.db");
   event_kafka::Outbox bytes(db_bytes, 100, /*max_bytes=*/48);
   CHECK(bytes.open(err));
   auto fat = make_row("fat-exp", std::string(40, 'a'), now - ttl - 1);
@@ -474,8 +462,7 @@ static void test_pipeline_ttl_produce() {
   const int64_t now = event_kafka::wall_now_ms();
 
   {
-    const std::string db = "/tmp/event_kafka_ttl_pipe.db";
-    rm_db(db);
+    const std::string db = database("event_kafka_ttl_pipe.db");
     {
       event_kafka::Outbox box(db, 1000, 1024 * 1024);
       std::string err;
@@ -519,8 +506,7 @@ static void test_pipeline_ttl_produce() {
   }
 
   {
-    const std::string db = "/tmp/event_kafka_ttl0_pipe.db";
-    rm_db(db);
+    const std::string db = database("event_kafka_ttl0_pipe.db");
     {
       event_kafka::Outbox box(db, 1000, 1024 * 1024);
       std::string err;

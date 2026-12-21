@@ -12,6 +12,7 @@
 !tests/*.py
 !tests/fixtures/
 !tests/fixtures/legacy_outbox.sql
+!tests/fixtures/test_directory.hpp
 !scripts/
 !scripts/*.py
 !ci/

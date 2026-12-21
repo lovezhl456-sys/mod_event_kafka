@@ -1,13 +1,12 @@
 #include <sqlite3.h>
-#include <unistd.h>
 
 #include <atomic>
-#include <filesystem>
 #include <iostream>
 #include <set>
 #include <thread>
 #include <vector>
 
+#include "fixtures/test_directory.hpp"
 #include "kafka_outbox.hpp"
 #include "kafka_pipeline.hpp"
 #define REQUIRE(x)                                                                             \
@@ -15,7 +14,6 @@
     if (!(x)) throw std::runtime_error(std::string(#x) + " line " + std::to_string(__LINE__)); \
   } while (0)
 using namespace event_kafka;
-namespace fs = std::filesystem;
 std::string base;
 OutboxRecord row(std::string call, int64_t seq) {
   OutboxRecord r;
@@ -609,8 +607,8 @@ void delivery_report_reaches_dead() {
 
 int main() {
   try {
-    base = "/tmp/event-kafka-order-" + std::to_string(getpid()) + "/";
-    fs::create_directories(base);
+    TestDirectory directory;
+    base = directory.path().string() + "/";
     heads();
     gaps_concurrency();
     restart_and_ownership();
@@ -626,7 +624,6 @@ int main() {
     ttl_v4_upgrade_keeps_successor();
     delivery_failure_reaches_dead_without_sticking_successor();
     delivery_report_reaches_dead();
-    fs::remove_all(base);
     std::cout << "ordering: "
                  "heads/backoff/inflight/dead/gaps/concurrency/restart/ownership/TTL/migration/"
                  "durable admission/successor TTL/delivery attempt limit PASS\n";
