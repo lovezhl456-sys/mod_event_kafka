@@ -1,4 +1,4 @@
-ca-certificates=20250419~deb12u1
+ca-certificates=20250419~deb12u2
 build-essential=12.9
 cmake=3.25.1-1
 ninja-build=1.11.1-2~deb12u1
