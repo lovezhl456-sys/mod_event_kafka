@@ -1,10 +1,11 @@
 # mod_event_kafka
 FreeSWITCH Kafka 插件
 
-
-本插件用于将 FreeSWITCH 事件发布到 Kafka。事件回调只负责把事件深拷贝进有界内存队列；worker 线程先把每条事件写入持久化的 SQLite outbox，再进行投递。Kafka 重启或短暂不可达之后，流水线会重试已持久化且未过期的行；无需重启 FS 的恢复能力应在对应环境通过演练确认。
+本插件用于将 FreeSWITCH 事件发布到 Kafka。FreeSWITCH 在事件回调中执行 `enqueue`，等 SQLite 事务提交后才返回接纳成功。后台线程再把符合条件的记录投递到 Kafka。排查时分别核对本地接纳、Kafka 回执和下游消费。服务中断后的恢复范围见[可靠性边界](docs/RELIABILITY.md)。
 
 文档从 [docs/README.md](docs/README.md) 开始。排查故障先看 [覆盖矩阵](docs/FAULT-SCENARIOS.md)，运行演练看 [演练手册](docs/DRILL-RUNBOOK.md)，已跑结果与历史证据只在 [STATUS](docs/STATUS.md) 维护。
+
+[编程助手指南](AGENTS.md) · 让 DeepSeek Flash 从临时 SQLite 库入手，区分持久化、投递确认、死信与重启恢复。
 
 当前测试不能穷尽故障，也不代表已在云 Kafka 发布期间验证。默认 2 分钟 TTL 会使已经可投递的旧头部或无分组 pending 行过期；排在未完成头部后面的后续事件不过期。过期不是补发成功。
 

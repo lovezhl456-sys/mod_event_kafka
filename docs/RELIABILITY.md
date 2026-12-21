@@ -3,8 +3,8 @@
 ## 持久化与丢失
 
 - 设计目标：成功提交到 SQLite、未过期且未被判为永久失败的事件，故障恢复后至少一次投递。是否达到目标必须在对应环境验证。
-- FS 回调返回到 SQLite COMMIT 之间仍有内存窗口，进程崩溃可能丢事件。
-- 内存容量满会拒绝入队。worker 落库失败目前只有计数，缺逐事件的持久拒绝证据；不能把“enqueue 返回成功”当成“已持久化”。
+- [enqueue](../src/kafka_pipeline.cpp) 在调用线程等待 [insert_pending](../src/kafka_outbox.cpp) 的事务提交。成功表示本地已持久化。若提交前进程退出，不能假定该事件已被接纳。Kafka 回执和下游消费仍需分别验证。
+- 容量、磁盘或通话顺序条件可能导致事务失败。插入失败会增加 `rejected_disk_full` 计数，排查时还需看具体错误。事件 ID 在插入前生成，单凭 ID 或累计计数无法逐条还原拒绝记录。
 
 ## TTL
 
@@ -17,11 +17,11 @@
 ## 重复与顺序
 
 - broker 接收成功但本地 ACK 未提交时崩溃，或结果不明确后重试，可能重复；消费端按 `x-fs-event-id` 去重。
-- fetch_due 按 call_uuid/created_at_ms 排序只描述当前查询；退避、多条 in-flight、同毫秒事件、producer 重建可能影响最终顺序。
+- `fetch_due` 只选取无分组的到期记录或各通话当前可投递的队首。分组内以 SQLite 事务接纳顺序为准。死信队首仍阻塞后续记录，确认后才在同一事务中删除记录并推进游标。见[通话顺序契约](STRICT-CALL-ORDER.md)。
 - 当前不宣称严格通话消费顺序。需要时用独立注入序号和 `--check-order` 验证；跨分区不能依赖消费合并顺序。
 
 ## 关闭与恢复
 
-停止接收 → worker 尽力写完队列 → 停止线程 → flush → 销毁 producer。未 ACK 的持久行下次加载时重新排队。
+`stop` 先停止接纳，等待后台线程结束，再销毁 producer 并关闭 outbox。线程退出前执行限时 flush、purge 和再次 flush。下次加载时 `requeue_in_flight` 将遗留的 `in_flight` 记录重新排队。死信仍需单独处理。
 
 普通断连演练不覆盖真实 FS SIGKILL、fatal 并发重建或磁盘故障。错误日志停止也不能证明消息送达；应核对 [事件集合与 outbox 终态](TEST-PLAN.md)。

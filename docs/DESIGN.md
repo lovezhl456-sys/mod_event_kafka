@@ -5,16 +5,14 @@
 ## 数据流
 
 ```text
-FS 事件 → JSON/key 深拷贝 → 有界内存队列
-                              ↓ worker
-                         SQLite pending
-                              ↓ 标记 in_flight，再 producev(COPY)
-                         Kafka delivery callback
-                     成功删除 / 失败重试或 dead
+FS 事件 → PublishEvent → KafkaPipeline::enqueue
+  调用线程    SQLite 事务提交事件和适用的通话序号 → 返回接纳结果
+  后台线程    选取可投递的 pending 行 → in_flight → producev(COPY)
+             轮询投递回调 → 确认并删除 / 退避重试 / dead
 ```
 
-- FS 回调只序列化和入队，不等待 Kafka 或 SQLite COMMIT。
-- 一个 worker 负责落库、到期扫描、TTL 和发送；一个 poll 线程分发 delivery callback。
+- [FS 适配层](../mod_event_kafka.cpp)序列化事件并复制内容。成功返回前要等本地 SQLite 事务提交，磁盘写入延迟会影响回调耗时。Kafka 回执随后异步处理。
+- [KafkaPipeline](../src/kafka_pipeline.cpp) 的 `worker_loop` 负责过期检查、取队首、发送和轮询回调。即时发送失败与异步回调失败共用 `settle_send_failure`。分组事件的序号与游标规则见[通话顺序契约](STRICT-CALL-ORDER.md)。
 - 稳定 event_id 在入队时生成，通过 `x-fs-event-id` 消息头传递；重试沿用该 ID。
 - key 来自 `Channel-Call-UUID`；缺字段时是 null key。compact topic 必须另行处理这一约束。
 - outbox 表定义与事务实现以 [kafka_outbox.cpp](../src/kafka_outbox.cpp) 为准。
@@ -37,7 +35,7 @@ FS 事件 → JSON/key 深拷贝 → 有界内存队列
 | 新增键 | 默认值 | 含义 |
 |---|---|---|
 | outbox-path | `/var/lib/freeswitch/event_kafka_outbox.db` | FS 用户可写的 SQLite 文件 |
-| mem-queue-max | 10000 | 内存队列条数 |
+| mem-queue-max | 10000 | 保留旧配置兼容。当前接纳路径直接写入 SQLite，此值不控制接纳容量 |
 | outbox-max-rows | 100000 | outbox 行数上限 |
 | outbox-ttl-ms | 120000 | 已可投递头部或无分组 pending 行的最大年龄；0 关闭按年龄过期，不关闭尝试次数上限 |
 | message-timeout-ms | 30000 | 一次 librdkafka 投递生命周期上限，已传入 topic 配置 |
