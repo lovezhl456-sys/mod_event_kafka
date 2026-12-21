@@ -5,7 +5,9 @@ FreeSWITCH Kafka 插件
 
 文档从 [docs/README.md](docs/README.md) 开始。排查故障先看 [覆盖矩阵](docs/FAULT-SCENARIOS.md)，运行演练看 [演练手册](docs/DRILL-RUNBOOK.md)，已跑结果与历史证据只在 [STATUS](docs/STATUS.md) 维护。
 
-[编程助手指南](AGENTS.md) · 让 DeepSeek Flash 从临时 SQLite 库入手，区分持久化、投递确认、死信与重启恢复。
+[Agent 文档](docs/agent/README.md) · [项目约定](AGENTS.md) · [可直接使用的提示词](docs/agent/prompts.md)
+
+在编程工具中打开项目根目录，使用 DeepSeek Flash 等模型时，先让助手读取 `AGENTS.md`。用临时 SQLite 夹具检查排队、过期和通话内顺序，再决定是否需要运行完整流水线。
 
 当前测试不能穷尽故障，也不代表已在云 Kafka 发布期间验证。默认 2 分钟 TTL 会使已经可投递的旧头部或无分组 pending 行过期；排在未完成头部后面的后续事件不过期。过期不是补发成功。
 
